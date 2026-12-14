@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/rsmidt/mealie-mcp/compare/v0.1.0...v0.1.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **chart:** keep build metadata out of label values ([4f11ce2](https://github.com/rsmidt/mealie-mcp/commit/4f11ce278ad16da914d10967972ff5188f86a2de))
+
 ## 0.1.0 (2026-12-14)
 
 
