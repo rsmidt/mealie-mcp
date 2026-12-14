@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"slices"
 
@@ -18,7 +19,7 @@ import (
 // 403 insufficient_scope (RFC 6750 section 3.1), which makes MCP clients ask the user for the
 // additional scope. The tool middleware enforces the same rule on the parsed request; this
 // check only exists to produce the HTTP challenge.
-func requireWriteScope(metadataURL string, next http.Handler) http.Handler {
+func requireWriteScope(log *slog.Logger, metadataURL string, next http.Handler) http.Handler {
 	challenge := fmt.Sprintf(`Bearer error="insufficient_scope", scope="%s %s", resource_metadata="%s"`,
 		auth.ScopeRead, auth.ScopeWrite, metadataURL)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -33,7 +34,9 @@ func requireWriteScope(metadataURL string, next http.Handler) http.Handler {
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
-		if callsWriteTool(body) {
+		if tool := writeToolCalled(body); tool != "" {
+			toolCalls.WithLabelValues(tool, "forbidden").Inc()
+			log.InfoContext(r.Context(), "asked for the write scope", "tool", tool, "sub", info.UserID, "client_id", info.Extra["client_id"])
 			w.Header().Set("WWW-Authenticate", challenge)
 			http.Error(w, "this tool requires the "+auth.ScopeWrite+" scope", http.StatusForbidden)
 			return
@@ -49,9 +52,9 @@ type rpcMessage struct {
 	} `json:"params"`
 }
 
-// callsWriteTool may disagree with the SDK's parser on crafted bodies (encoding/json matches keys
+// writeToolCalled may disagree with the SDK's parser on crafted bodies (encoding/json matches keys
 // case-insensitively); such requests miss the challenge but are still refused by the middleware.
-func callsWriteTool(body []byte) bool {
+func writeToolCalled(body []byte) string {
 	var msgs []rpcMessage
 	dec := json.NewDecoder(bytes.NewReader(body))
 	if b := bytes.TrimSpace(body); len(b) > 0 && b[0] == '[' {
@@ -61,7 +64,10 @@ func callsWriteTool(body []byte) bool {
 		_ = dec.Decode(&m)
 		msgs = append(msgs, m)
 	}
-	return slices.ContainsFunc(msgs, func(m rpcMessage) bool {
-		return m.Method == "tools/call" && tools.IsWrite(m.Params.Name)
-	})
+	for _, m := range msgs {
+		if m.Method == "tools/call" && tools.IsWrite(m.Params.Name) {
+			return m.Params.Name
+		}
+	}
+	return ""
 }

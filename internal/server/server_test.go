@@ -220,6 +220,10 @@ func TestWriteToolNeedsWriteScope(t *testing.T) {
 		t.Fatalf("status %d, WWW-Authenticate %q", resp.StatusCode, h)
 	}
 
+	if !strings.Contains(f.logs.String(), `"msg":"asked for the write scope","tool":"create_food"`) {
+		t.Fatalf("refused call not logged: %s", f.logs)
+	}
+
 	resp = post(t, f.url+"/mcp", map[string]string{"Authorization": "Bearer " + f.token(t, "mealie:write")}, createFood)
 	b, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK || strings.Contains(string(b), `"isError":true`) {

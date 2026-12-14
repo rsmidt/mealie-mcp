@@ -3,6 +3,7 @@
 package server
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -33,9 +34,12 @@ func New(o Options) (http.Handler, error) {
 		return nil, err
 	}
 
+	// The SDK logs every stateless request as a session and warns about clients closing
+	// subscriptions/listen streams; neither is worth a log line.
+	sdkLog := slog.New(minLevel{o.Logger.Handler(), slog.LevelError})
 	s := mcp.NewServer(&mcp.Implementation{Name: "mealie-mcp", Title: "Mealie", Version: o.Version}, &mcp.ServerOptions{
 		Instructions: "Tools for the recipes, meal plans and shopping lists in a Mealie instance.",
-		Logger:       o.Logger,
+		Logger:       sdkLog,
 	})
 	tools.Register(s, o.Mealie)
 	s.AddReceivingMiddleware(observe(o.Logger, newLimiter()))
@@ -43,7 +47,7 @@ func New(o Options) (http.Handler, error) {
 	mcpHandler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{
 		Stateless:    true,
 		JSONResponse: true,
-		Logger:       o.Logger,
+		Logger:       sdkLog,
 	})
 
 	metadataURL := resource.Scheme + "://" + resource.Host + "/.well-known/oauth-protected-resource" + resource.Path
@@ -63,6 +67,23 @@ func New(o Options) (http.Handler, error) {
 	// Clients probe both the path-suffixed and the root location (RFC 9728 section 3.1).
 	mux.Handle("GET /.well-known/oauth-protected-resource", metadata)
 	mux.Handle("GET /.well-known/oauth-protected-resource"+resource.Path, metadata)
-	mux.Handle(resource.Path, http.NewCrossOriginProtection().Handler(protected(requireWriteScope(metadataURL, mcpHandler))))
+	mux.Handle(resource.Path, http.NewCrossOriginProtection().Handler(protected(requireWriteScope(o.Logger, metadataURL, mcpHandler))))
 	return http.MaxBytesHandler(mux, maxRequestBytes), nil
+}
+
+type minLevel struct {
+	slog.Handler
+	level slog.Level
+}
+
+func (h minLevel) Enabled(ctx context.Context, l slog.Level) bool {
+	return l >= h.level && h.Handler.Enabled(ctx, l)
+}
+
+func (h minLevel) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return minLevel{h.Handler.WithAttrs(attrs), h.level}
+}
+
+func (h minLevel) WithGroup(name string) slog.Handler {
+	return minLevel{h.Handler.WithGroup(name), h.level}
 }
