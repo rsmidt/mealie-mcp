@@ -7,8 +7,6 @@ The server is an OAuth 2.1 resource server. It does not log anyone in itself: cl
 tokens from your OpenID Connect provider, and the server validates them against the provider's
 published keys. Mealie is accessed with a single API token that never leaves the server.
 
-> Early development: no release and no Helm chart yet.
-
 ## Tools
 
 Reading, with the `mealie:read` scope:
@@ -47,6 +45,36 @@ clients such as Claude to ask the user for the additional permission.
   See [docs/authentik.md](docs/authentik.md).
 - A dedicated, non-admin Mealie user for the API token. The server refuses to run with an admin
   token. Give the user the "can organize" permission so it can create foods, units and tags.
+
+## Installation
+
+The Helm chart is published as an OCI artifact. Create a secret with the Mealie API token, then:
+
+```sh
+VERSION=0.1.0 # x-release-please-version
+kubectl create secret generic mealie-mcp --from-literal=MEALIE_TOKEN=...
+helm install mealie-mcp oci://ghcr.io/rsmidt/charts/mealie-mcp --version "$VERSION" \
+  --set resourceURL=https://mealie-mcp.example.com/mcp \
+  --set oidc.issuer=https://login.example.com/application/o/mealie-mcp/ \
+  --set oidc.allowedClientIDs=<client id> \
+  --set mealie.url=http://mealie.mealie.svc:9000 \
+  --set mealie.existingSecret=mealie-mcp
+```
+
+See [values.yaml](charts/mealie-mcp/values.yaml) for the HTTPRoute, ServiceMonitor and other options.
+The image is `ghcr.io/rsmidt/mealie-mcp`, for linux/amd64 and linux/arm64.
+
+Images and charts of releases are signed with Sigstore and come with build provenance and an SPDX
+SBOM:
+
+```sh
+cosign verify "ghcr.io/rsmidt/mealie-mcp:$VERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity https://github.com/rsmidt/mealie-mcp/.github/workflows/ci.yml@refs/heads/main
+gh attestation verify "oci://ghcr.io/rsmidt/mealie-mcp:$VERSION" --repo rsmidt/mealie-mcp
+```
+
+The same works for `ghcr.io/rsmidt/charts/mealie-mcp:$VERSION`.
 
 ## Configuration
 
