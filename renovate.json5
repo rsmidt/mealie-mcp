@@ -18,11 +18,16 @@
     {
       // Version strings pinned inside workflow steps (go run ...@vX, tool versions).
       matchFileNames: [".github/workflows/**"],
-      matchDepNames: ["golang.org/x/vuln", "github.com/rhysd/actionlint", "zizmorcore/zizmor"],
+      matchDepNames: ["golang.org/x/vuln", "github.com/rhysd/actionlint", "zizmorcore/zizmor", "ghcr.io/mealie-recipes/mealie"],
       automerge: true,
     },
   ],
   customManagers: [
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/.+\\.ya?ml$/"],
+      matchStrings: ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s*- (?<currentValue>\\S+)"],
+    },
     {
       customType: "regex",
       managerFilePatterns: ["/^\\.ko\\.yaml$/"],

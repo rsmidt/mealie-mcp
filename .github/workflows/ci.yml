@@ -22,6 +22,34 @@ jobs:
       - run: go test -race -coverpkg=./internal/... -coverprofile=coverage.out ./...
       - run: go tool cover -func=coverage.out | tail -1
 
+  integration:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        mealie:
+          - v2.8.0
+          - v3.0.2
+          # renovate: datasource=docker depName=ghcr.io/mealie-recipes/mealie
+          - v3.33.0
+    services:
+      mealie:
+        image: ghcr.io/mealie-recipes/mealie:${{ matrix.mealie }}
+        ports:
+          - 9000:9000
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go test -tags integration -run TestAgainstMealie -count=1 -v ./internal/tools/
+        env:
+          MEALIE_URL: http://localhost:9000
+
   lint:
     runs-on: ubuntu-latest
     permissions:
@@ -69,7 +97,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push'
-    needs: [test, lint, govulncheck, workflows]
+    needs: [test, integration, lint, govulncheck, workflows]
     runs-on: ubuntu-latest
     concurrency:
       group: publish
