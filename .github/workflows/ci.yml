@@ -257,6 +257,6 @@ jobs:
           gh release upload "$TAG" sbom.spdx.json "mealie-mcp-$VERSION.tgz"
           {
             gh release view "$TAG" --json body --jq .body
-            printf '\n### Artifacts\n\n- Image: `%s`\n- Chart: `oci://%s/mealie-mcp:%s@%s`\n' "$IMAGE" "$CHART_REPO" "$VERSION" "$CHART_DIGEST"
+            printf "\n### Artifacts\n\n- Image: \`%s\`\n- Chart: \`oci://%s/mealie-mcp:%s@%s\`\n" "$IMAGE" "$CHART_REPO" "$VERSION" "$CHART_DIGEST"
           } > notes.md
           gh release edit "$TAG" --notes-file notes.md
