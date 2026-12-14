@@ -10,6 +10,7 @@ import (
 
 type Config struct {
 	ListenAddr       string
+	OpsAddr          string
 	ResourceURL      string
 	Issuer           string
 	AllowedClientIDs []string
@@ -20,6 +21,7 @@ type Config struct {
 func Load() (*Config, error) {
 	c := &Config{
 		ListenAddr:       getenv("LISTEN_ADDR", ":8080"),
+		OpsAddr:          getenv("OPS_ADDR", ":9090"),
 		ResourceURL:      strings.TrimRight(os.Getenv("RESOURCE_URL"), "/"),
 		Issuer:           os.Getenv("OIDC_ISSUER"),
 		AllowedClientIDs: splitList(os.Getenv("OIDC_ALLOWED_CLIENT_IDS")),
@@ -47,8 +49,8 @@ func Load() (*Config, error) {
 		errs = append(errs, errors.New("OIDC_ALLOWED_CLIENT_IDS is required"))
 	}
 	if c.ResourceURL != "" {
-		if u, err := url.Parse(c.ResourceURL); err != nil || u.Scheme != "https" || u.Host == "" {
-			errs = append(errs, errors.New("RESOURCE_URL must be an absolute https URL"))
+		if u, err := url.Parse(c.ResourceURL); err != nil || u.Scheme != "https" || u.Host == "" || u.Path == "" {
+			errs = append(errs, errors.New("RESOURCE_URL must be an absolute https URL with a path, e.g. https://mcp.example.com/mcp"))
 		}
 	}
 	return c, errors.Join(errs...)
@@ -57,7 +59,7 @@ func Load() (*Config, error) {
 // secret reads NAME, or the file named by NAME_FILE so Kubernetes secrets can be mounted as files.
 func secret(name string) (string, error) {
 	if path := os.Getenv(name + "_FILE"); path != "" {
-		b, err := os.ReadFile(path)
+		b, err := os.ReadFile(path) //nolint:gosec // the path is set by whoever deploys the server
 		if err != nil {
 			return "", fmt.Errorf("reading %s_FILE: %w", name, err)
 		}
