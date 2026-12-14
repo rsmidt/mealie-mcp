@@ -1,0 +1,11 @@
+apiVersion: v2
+name: mealie-mcp
+description: MCP server for Mealie, protected by OAuth
+type: application
+version: 0.0.0
+appVersion: 0.0.0
+home: https://github.com/rsmidt/mealie-mcp
+sources:
+  - https://github.com/rsmidt/mealie-mcp
+annotations:
+  artifacthub.io/license: Apache-2.0

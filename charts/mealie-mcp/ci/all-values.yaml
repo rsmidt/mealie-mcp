@@ -1,0 +1,26 @@
+resourceURL: https://mcp.example.com/mcp
+oidc:
+  issuer: https://login.example.com/application/o/mealie-mcp/
+  allowedClientIDs: claude
+mealie:
+  url: http://mealie.mealie.svc:9000
+  existingSecret: mealie-mcp
+extraEnv:
+  - name: EXTRA
+    valueFrom:
+      secretKeyRef:
+        name: mealie-mcp
+        key: EXTRA
+podAnnotations:
+  a: b
+nodeSelector:
+  kubernetes.io/arch: amd64
+httpRoute:
+  enabled: true
+  parentRefs:
+    - name: public
+      namespace: gateway
+serviceMonitor:
+  enabled: true
+  labels:
+    release: prometheus

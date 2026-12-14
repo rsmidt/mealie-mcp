@@ -1,0 +1,52 @@
+image:
+  repository: ghcr.io/rsmidt/mealie-mcp
+  # Defaults to the chart's appVersion.
+  tag: ""
+  # Released charts pin the digest of the image built with them.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+# Public URL of the MCP endpoint, the audience of access tokens.
+resourceURL: ""
+
+oidc:
+  issuer: ""
+  # Comma-separated OAuth client IDs allowed to call the server. Leave empty to set
+  # OIDC_ALLOWED_CLIENT_IDS through extraEnv instead, e.g. from a secret.
+  allowedClientIDs: ""
+
+mealie:
+  url: ""
+  # Secret with the Mealie API token of a non-admin user under the key MEALIE_TOKEN.
+  existingSecret: ""
+  tokenKey: MEALIE_TOKEN
+
+extraEnv: []
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 24Mi
+  limits:
+    memory: 128Mi
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+service:
+  port: 8080
+  metricsPort: 9090
+
+httpRoute:
+  enabled: false
+  parentRefs: []
+  # Defaults to the host of resourceURL.
+  hostnames: []
+
+serviceMonitor:
+  enabled: false
+  interval: 1m
+  labels: {}

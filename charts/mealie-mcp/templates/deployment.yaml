@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "mealie-mcp.labels" . | nindent 4 }}
+spec:
+  # Rate limits and recipe updates are coordinated within one process.
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "mealie-mcp.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "mealie-mcp.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mealie-mcp
+          image: {{ include "mealie-mcp.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: RESOURCE_URL
+              value: {{ required "resourceURL is required" .Values.resourceURL | quote }}
+            - name: OIDC_ISSUER
+              value: {{ required "oidc.issuer is required" .Values.oidc.issuer | quote }}
+            {{- with .Values.oidc.allowedClientIDs }}
+            - name: OIDC_ALLOWED_CLIENT_IDS
+              value: {{ . | quote }}
+            {{- end }}
+            - name: MEALIE_URL
+              value: {{ required "mealie.url is required" .Values.mealie.url | quote }}
+            - name: MEALIE_TOKEN_FILE
+              value: /secrets/{{ .Values.mealie.tokenKey }}
+            - name: LISTEN_ADDR
+              value: ":{{ .Values.service.port }}"
+            - name: OPS_ADDR
+              value: ":{{ .Values.service.metricsPort }}"
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+            - name: metrics
+              containerPort: {{ .Values.service.metricsPort }}
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: metrics
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: metrics
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: mealie-token
+              mountPath: /secrets
+              readOnly: true
+      volumes:
+        - name: mealie-token
+          secret:
+            secretName: {{ required "mealie.existingSecret is required" .Values.mealie.existingSecret }}
+            items:
+              - key: {{ .Values.mealie.tokenKey }}
+                path: {{ .Values.mealie.tokenKey }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
