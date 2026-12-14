@@ -134,7 +134,7 @@ func checkMealie(ctx context.Context, log *slog.Logger, c *mealie.Client) error 
 		status, err := c.Check(ctx)
 		switch {
 		case err == nil:
-			log.Info("connected to mealie", "version", status.Version, "user", status.User.Username)
+			log.Info("connected to mealie", "version", status.Version.String(), "user", status.User.Username)
 			if !status.User.CanOrganize {
 				log.Warn("the mealie user lacks the 'can organize' permission; creating foods, units and tags will fail")
 			}
