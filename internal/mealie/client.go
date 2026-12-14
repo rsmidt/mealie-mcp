@@ -1,15 +1,47 @@
+// Package mealie is a client for the subset of the Mealie REST API (v2.8 and later) that the tools need.
 package mealie
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
-	"strconv"
+	"regexp"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
+
+const maxResponseBytes = 4 << 20
+
+var requests = promauto.NewCounterVec(prometheus.CounterOpts{
+	Name: "mealie_mcp_mealie_requests_total",
+	Help: "Requests sent to the Mealie API, by method and status code.",
+}, []string{"method", "code"})
+
+// idPattern matches Mealie UUIDs and slugs. Identifiers are interpolated into URL paths, so
+// anything else (dots, slashes, encoded characters) is rejected before a request is made.
+var idPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,199}$`)
+
+var (
+	ErrNotFound    = errors.New("not found")
+	errUnreachable = errors.New("mealie is unreachable, try again later")
+)
+
+type APIError struct {
+	Status int
+	Body   string
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("mealie returned HTTP %d: %s", e.Status, e.Body)
+}
 
 type Client struct {
 	baseURL string
@@ -18,39 +50,21 @@ type Client struct {
 }
 
 func NewClient(baseURL, token string) *Client {
-	return &Client{baseURL: baseURL, token: token, http: &http.Client{Timeout: 30 * time.Second}}
-}
-
-type APIError struct {
-	Status int
-	Body   string
-}
-
-func (e *APIError) Error() string {
-	return fmt.Sprintf("mealie: HTTP %d: %s", e.Status, e.Body)
-}
-
-type RecipeSummary struct {
-	ID          string `json:"id"`
-	Slug        string `json:"slug"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	TotalTime   string `json:"totalTime,omitempty"`
-}
-
-type page[T any] struct {
-	Items      []T `json:"items"`
-	Total      int `json:"total"`
-	TotalPages int `json:"total_pages"`
-}
-
-func (c *Client) SearchRecipes(ctx context.Context, query string, perPage int) ([]RecipeSummary, int, error) {
-	q := url.Values{"search": {query}, "perPage": {strconv.Itoa(perPage)}, "page": {"1"}}
-	var p page[RecipeSummary]
-	if err := c.get(ctx, "/api/recipes", q, &p); err != nil {
-		return nil, 0, err
+	return &Client{
+		baseURL: baseURL,
+		token:   token,
+		http: &http.Client{
+			Timeout:   15 * time.Second,
+			Transport: promhttp.InstrumentRoundTripperCounter(requests, http.DefaultTransport),
+		},
 	}
-	return p.Items, p.Total, nil
+}
+
+func validID(kind, id string) error {
+	if !idPattern.MatchString(id) {
+		return fmt.Errorf("invalid %s %q", kind, id)
+	}
+	return nil
 }
 
 func (c *Client) get(ctx context.Context, path string, q url.Values, out any) error {
@@ -67,13 +81,21 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return err
+		// The error names Mealie's internal address, which tool results must not reveal.
+		slog.WarnContext(ctx, "mealie request failed", "path", path, "err", err)
+		return errUnreachable
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
+	if resp.StatusCode == http.StatusNotFound {
+		return ErrNotFound
+	}
 	if resp.StatusCode >= 300 {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return &APIError{Status: resp.StatusCode, Body: string(body)}
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(out); err != nil {
+		return fmt.Errorf("decoding mealie response: %w", err)
+	}
+	return nil
 }

@@ -1,42 +1,45 @@
+// Package tools defines the MCP tools exposed by the server.
 package tools
 
 import (
-	"context"
+	"errors"
+	"fmt"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/rsmidt/mealie-mcp/internal/mealie"
 )
 
-type SearchRecipesInput struct {
-	Query   string `json:"query" jsonschema:"text to search for in recipe names and descriptions"`
-	PerPage int    `json:"per_page,omitempty" jsonschema:"maximum number of results, 1-50, default 20"`
+var notOpenWorld = new(bool)
+
+func readOnly(title string) *mcp.ToolAnnotations {
+	return &mcp.ToolAnnotations{Title: title, ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: notOpenWorld}
 }
 
-type SearchRecipesOutput struct {
-	Recipes []mealie.RecipeSummary `json:"recipes"`
-	Total   int                    `json:"total"`
-}
-
+// Register adds all tools to s.
 func Register(s *mcp.Server, c *mealie.Client) {
-	closed := false
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "search_recipes",
-		Title:       "Search recipes",
-		Description: "Searches Mealie recipes by name and description.",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &closed},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in SearchRecipesInput) (*mcp.CallToolResult, SearchRecipesOutput, error) {
-		perPage := in.PerPage
-		if perPage <= 0 || perPage > 50 {
-			perPage = 20
-		}
-		recipes, total, err := c.SearchRecipes(ctx, in.Query, perPage)
-		if err != nil {
-			return nil, SearchRecipesOutput{}, err
-		}
-		if recipes == nil {
-			recipes = []mealie.RecipeSummary{}
-		}
-		return nil, SearchRecipesOutput{Recipes: recipes, Total: total}, nil
-	})
+	registerRead(s, c)
+}
+
+func clamp(v, def, maxV int) int {
+	if v <= 0 {
+		return def
+	}
+	return min(v, maxV)
+}
+
+func parseDate(name, s string) (time.Time, error) {
+	t, err := time.Parse(time.DateOnly, s)
+	if err != nil {
+		return t, fmt.Errorf("%s must be a date in YYYY-MM-DD format", name)
+	}
+	return t, nil
+}
+
+func notFound(err error, what string) error {
+	if errors.Is(err, mealie.ErrNotFound) {
+		return fmt.Errorf("%s not found", what)
+	}
+	return err
 }
