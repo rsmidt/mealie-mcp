@@ -74,6 +74,12 @@ jobs:
             go run github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0 -strict -summary \
               -schema-location default \
               -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+      # Validated by a real API server, with build metadata in the version as Flux adds it.
+      - run: |
+          helm package charts/mealie-mcp --version 0.0.0+ci
+          helm template test mealie-mcp-0.0.0+ci.tgz -f charts/mealie-mcp/ci/install-values.yaml |
+            kubectl apply --dry-run=server -f -
 
   lint:
     runs-on: ubuntu-latest

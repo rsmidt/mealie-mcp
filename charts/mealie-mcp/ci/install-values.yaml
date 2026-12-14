@@ -1,0 +1,7 @@
+resourceURL: https://mcp.example.com/mcp
+oidc:
+  issuer: https://login.example.com/application/o/mealie-mcp/
+  allowedClientIDs: claude
+mealie:
+  url: http://mealie.mealie.svc:9000
+  existingSecret: mealie-mcp
