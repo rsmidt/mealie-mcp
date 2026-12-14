@@ -1,0 +1,54 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:best-practices"],
+  minimumReleaseAge: "3 days",
+  postUpdateOptions: ["gomodTidy"],
+  osvVulnerabilityAlerts: true,
+  semanticCommits: "enabled",
+  packageRules: [
+    {
+      matchUpdateTypes: ["patch", "digest", "pinDigest"],
+      automerge: true,
+    },
+    {
+      matchManagers: ["github-actions"],
+      matchUpdateTypes: ["minor"],
+      automerge: true,
+    },
+    {
+      // Version strings pinned inside workflow steps (go run ...@vX, tool versions).
+      matchFileNames: [".github/workflows/**"],
+      matchDepNames: ["golang.org/x/vuln", "github.com/rhysd/actionlint", "zizmorcore/zizmor"],
+      automerge: true,
+    },
+  ],
+  customManagers: [
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^\\.ko\\.yaml$/"],
+      matchStrings: ["defaultBaseImage: (?<depName>[^:@\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"],
+      datasourceTemplate: "docker",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/.+\\.ya?ml$/"],
+      matchStrings: ["go run (?<depName>[^@\\s]+?)(?:/cmd/[^@\\s]+)?@(?<currentValue>v[\\d.]+)"],
+      datasourceTemplate: "go",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/.+\\.ya?ml$/"],
+      matchStrings: ["golangci-lint-action@[^\\n]+\\n\\s+with:\\n\\s+version: (?<currentValue>v[\\d.]+)"],
+      depNameTemplate: "golangci/golangci-lint",
+      datasourceTemplate: "github-releases",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/.+\\.ya?ml$/"],
+      matchStrings: ["zizmor-action@[^\\n]+\\n(?:\\s+.+\\n)*?\\s+version: (?<currentValue>[\\d.]+)"],
+      depNameTemplate: "zizmorcore/zizmor",
+      datasourceTemplate: "github-releases",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+  ],
+}
