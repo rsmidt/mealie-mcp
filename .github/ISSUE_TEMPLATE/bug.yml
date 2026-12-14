@@ -1,0 +1,38 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: mealie-mcp version
+    validations:
+      required: true
+  - type: input
+    id: mealie
+    attributes:
+      label: Mealie version
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: MCP client
+      placeholder: claude.ai, Claude Code 2.x, ...
+  - type: input
+    id: idp
+    attributes:
+      label: Identity provider
+      placeholder: authentik 2026.11, Keycloak 26, ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Server logs
+      description: Remove tokens and personal data before posting.
+      render: json
