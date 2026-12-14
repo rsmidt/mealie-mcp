@@ -40,7 +40,7 @@ func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	verifier, err := auth.NewVerifier(ctx, cfg.Issuer, cfg.ResourceURL, cfg.AllowedClientIDs)
+	verifier, err := auth.NewVerifier(ctx, cfg.Issuer, cfg.ResourceURL, cfg.AllowedClientIDs, log)
 	if err != nil {
 		return err
 	}
