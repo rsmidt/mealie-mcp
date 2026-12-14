@@ -7,9 +7,11 @@ The server is an OAuth 2.1 resource server. It does not log anyone in itself: cl
 tokens from your OpenID Connect provider, and the server validates them against the provider's
 published keys. Mealie is accessed with a single API token that never leaves the server.
 
-> Early development: the read-only tools are done, write tools and a Helm chart are next.
+> Early development: no release and no Helm chart yet.
 
 ## Tools
+
+Reading, with the `mealie:read` scope:
 
 | Tool | Description |
 | --- | --- |
@@ -20,12 +22,26 @@ published keys. Mealie is accessed with a single API token that never leaves the
 | `get_mealplan` | Meal plan entries for a date range |
 | `list_shopping_lists`, `get_shopping_list` | Shopping lists and their items |
 
-All tools require the `mealie:read` scope. Write tools will require `mealie:write`, which implies
-`mealie:read`.
+Changing data, with the `mealie:write` scope, which implies `mealie:read`:
+
+| Tool | Description |
+| --- | --- |
+| `create_recipe`, `update_recipe` | Recipes with ingredients linked to existing foods and units, instructions, notes, nutrition, categories, tags and tools |
+| `delete_recipe` | Delete a recipe |
+| `import_recipe_from_url`, `set_recipe_image_from_url` | Let Mealie fetch a recipe or an image from the web |
+| `create_food`, `create_unit` | Add foods and units, refusing duplicates of existing names and aliases |
+| `add_mealplan_entry`, `remove_mealplan_entry` | Plan recipes or free-text meals |
+| `add_shopping_items`, `add_recipe_to_shopping_list`, `check_shopping_items`, `remove_shopping_items` | Manage shopping lists |
+
+Recipes reference foods and units by name, and unknown names are an error instead of being created
+on the fly, so the food and unit lists do not fill up with near-duplicates. Clients that only got
+`mealie:read` receive `403 insufficient_scope` when calling a changing tool, which prompts MCP
+clients such as Claude to ask the user for the additional permission.
 
 ## Requirements
 
-- Mealie 2.8 or later. 3.31 or later is recommended, earlier versions have known security issues.
+- Mealie 2.8 or later; every release is tested against 2.8, 3.0 and the latest 3.x. 3.31 or later
+  is recommended, earlier versions have known security issues.
 - An OpenID Connect provider that issues JWT access tokens and lets you set their `aud` claim to the
   URL of this server, and an OAuth client registered there for each MCP client.
   See [docs/authentik.md](docs/authentik.md).
@@ -49,7 +65,10 @@ All tools require the `mealie:read` scope. Write tools will require `mealie:writ
 - Access tokens are verified locally: signature against the issuer's JWKS, `iss`, `exp`, `aud`
   (must contain `RESOURCE_URL`), `azp` (must be an allowed client) and scopes.
 - Requests carrying a cross-origin browser `Origin` are rejected.
-- Tool calls are rate limited per user and logged with the user's subject, email and client.
+- Tool calls are rate limited per user and logged with the user's subject, email and client;
+  calls that change data are logged with their arguments.
+- `import_recipe_from_url` and `set_recipe_image_from_url` make Mealie fetch URLs. Mealie 3.26 and
+  later refuse private addresses; on older versions, keep Mealie's outbound network restricted.
 - Tools never read local files or forward arbitrary requests to Mealie; identifiers are validated
   before they are put into Mealie URLs.
 
