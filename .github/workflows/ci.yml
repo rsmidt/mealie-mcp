@@ -153,6 +153,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      issues: write
       pull-requests: write
     outputs:
       created: ${{ steps.release.outputs.release_created }}
