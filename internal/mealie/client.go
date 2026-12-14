@@ -2,6 +2,7 @@
 package mealie
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -68,21 +69,37 @@ func validID(kind, id string) error {
 }
 
 func (c *Client) get(ctx context.Context, path string, q url.Values, out any) error {
+	return c.do(ctx, http.MethodGet, path, q, nil, out)
+}
+
+// do sends body as JSON and decodes the response into out, if out is not nil.
+func (c *Client) do(ctx context.Context, method, path string, q url.Values, body, out any) error {
 	u := c.baseURL + path
 	if len(q) > 0 {
 		u += "?" + q.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	var reqBody io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		reqBody = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u, reqBody)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Accept", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 
 	resp, err := c.http.Do(req)
 	if err != nil {
 		// The error names Mealie's internal address, which tool results must not reveal.
-		slog.WarnContext(ctx, "mealie request failed", "path", path, "err", err)
+		slog.WarnContext(ctx, "mealie request failed", "method", method, "path", path, "err", err)
 		return errUnreachable
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -91,8 +108,11 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 		return ErrNotFound
 	}
 	if resp.StatusCode >= 300 {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return &APIError{Status: resp.StatusCode, Body: string(body)}
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return &APIError{Status: resp.StatusCode, Body: string(b)}
+	}
+	if out == nil {
+		return nil
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(out); err != nil {
 		return fmt.Errorf("decoding mealie response: %w", err)
