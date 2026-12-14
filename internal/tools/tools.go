@@ -20,6 +20,10 @@ func readOnly(title string) *mcp.ToolAnnotations {
 // Register adds all tools to s.
 func Register(s *mcp.Server, c *mealie.Client) {
 	registerRead(s, c)
+	registerRecipeWrites(s, c)
+	registerVocabularyWrites(s, c)
+	registerPlanWrites(s, c)
+	registerShoppingWrites(s, c)
 }
 
 func clamp(v, def, maxV int) int {
