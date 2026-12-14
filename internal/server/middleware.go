@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -12,6 +13,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"golang.org/x/time/rate"
+
+	"github.com/rsmidt/mealie-mcp/internal/auth"
+	"github.com/rsmidt/mealie-mcp/internal/tools"
 )
 
 const (
@@ -22,7 +26,7 @@ const (
 var (
 	toolCalls = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "mealie_mcp_tool_calls_total",
-		Help: "Tool calls, by tool and outcome (ok, error, rate_limited).",
+		Help: "Tool calls, by tool and outcome (ok, error, forbidden, rate_limited).",
 	}, []string{"tool", "outcome"})
 	toolDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    "mealie_mcp_tool_call_duration_seconds",
@@ -43,6 +47,17 @@ func observe(log *slog.Logger, lim *limiter) mcp.Middleware {
 			}
 			token := tokenInfo(req)
 			attrs := []any{"tool", truncate(call.Params.Name, 64), "sub", token.UserID, "email", token.Extra["email"], "client_id", token.Extra["client_id"]}
+			write := tools.IsWrite(call.Params.Name)
+			if write {
+				attrs = append(attrs, "arguments", truncate(string(call.Params.Arguments), 16<<10))
+				if !slices.Contains(token.Scopes, auth.ScopeWrite) {
+					toolCalls.WithLabelValues(call.Params.Name, "forbidden").Inc()
+					log.Warn("tool call without write scope", attrs...)
+					res := &mcp.CallToolResult{}
+					res.SetError(errors.New("this tool requires the " + auth.ScopeWrite + " scope"))
+					return res, nil
+				}
+			}
 
 			// The tool name is not validated yet, so it must not become a metric label here.
 			if !lim.allow(token.UserID) {

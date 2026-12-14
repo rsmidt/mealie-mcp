@@ -63,6 +63,6 @@ func New(o Options) (http.Handler, error) {
 	// Clients probe both the path-suffixed and the root location (RFC 9728 section 3.1).
 	mux.Handle("GET /.well-known/oauth-protected-resource", metadata)
 	mux.Handle("GET /.well-known/oauth-protected-resource"+resource.Path, metadata)
-	mux.Handle(resource.Path, http.NewCrossOriginProtection().Handler(protected(mcpHandler)))
+	mux.Handle(resource.Path, http.NewCrossOriginProtection().Handler(protected(requireWriteScope(metadataURL, mcpHandler))))
 	return http.MaxBytesHandler(mux, maxRequestBytes), nil
 }

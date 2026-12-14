@@ -18,6 +18,7 @@ import (
 	"github.com/rsmidt/mealie-mcp/internal/auth/authtest"
 	"github.com/rsmidt/mealie-mcp/internal/mealie"
 	"github.com/rsmidt/mealie-mcp/internal/mealie/mealietest"
+	"github.com/rsmidt/mealie-mcp/internal/tools"
 )
 
 type fixture struct {
@@ -206,5 +207,46 @@ func TestLimiter(t *testing.T) {
 	}
 	if !l.allow("b") {
 		t.Fatal("other subject limited")
+	}
+}
+
+const createFood = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"create_food","arguments":{"name":"Leek"}}}`
+
+func TestWriteToolNeedsWriteScope(t *testing.T) {
+	f := setup(t)
+	resp := post(t, f.url+"/mcp", map[string]string{"Authorization": "Bearer " + f.token(t, "mealie:read")}, createFood)
+	h := resp.Header.Get("WWW-Authenticate")
+	if resp.StatusCode != http.StatusForbidden || !strings.Contains(h, `error="insufficient_scope"`) || !strings.Contains(h, `scope="mealie:read mealie:write"`) {
+		t.Fatalf("status %d, WWW-Authenticate %q", resp.StatusCode, h)
+	}
+
+	resp = post(t, f.url+"/mcp", map[string]string{"Authorization": "Bearer " + f.token(t, "mealie:write")}, createFood)
+	b, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK || strings.Contains(string(b), `"isError":true`) {
+		t.Fatalf("write scope: %d %s", resp.StatusCode, b)
+	}
+	if !strings.Contains(f.logs.String(), `"arguments":"{\"name\":\"Leek\"}"`) {
+		t.Fatalf("write call not audit-logged with arguments: %s", f.logs)
+	}
+}
+
+// The tool middleware enforces the scope even when a request slips past the HTTP check.
+func TestToolMiddlewareEnforcesWriteScope(t *testing.T) {
+	s := mcp.NewServer(&mcp.Implementation{Name: "test"}, nil)
+	tools.Register(s, mealie.NewClient(mealietest.New(t).URL, mealietest.Token))
+	s.AddReceivingMiddleware(observe(slog.New(slog.NewTextHandler(io.Discard, nil)), newLimiter()))
+	st, ct := mcp.NewInMemoryTransports()
+	if _, err := s.Connect(t.Context(), st, nil); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "c"}, nil).Connect(t.Context(), ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cs.Close() }()
+
+	res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: "create_food", Arguments: map[string]any{"name": "Leek"}})
+	if err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "mealie:write") {
+		t.Fatalf("want scope error, got %v %v", err, res)
 	}
 }
