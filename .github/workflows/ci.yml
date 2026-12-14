@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Catches newly published vulnerabilities and Mealie releases without a commit.
+    - cron: "17 5 * * 1"
 
 permissions: {}
 
@@ -19,6 +22,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false
       - run: go test -race -coverpkg=./internal/... -coverprofile=coverage.out ./...
       - run: go tool cover -func=coverage.out | tail -1
 
@@ -46,9 +50,30 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false
       - run: go test -tags integration -run TestAgainstMealie -count=1 -v ./internal/tools/
         env:
           MEALIE_URL: http://localhost:9000
+
+  chart:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: helm lint --strict charts/mealie-mcp -f charts/mealie-mcp/ci/all-values.yaml
+      - run: |
+          helm template test charts/mealie-mcp -f charts/mealie-mcp/ci/all-values.yaml |
+            go run github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0 -strict -summary \
+              -schema-location default \
+              -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 
   lint:
     runs-on: ubuntu-latest
@@ -61,6 +86,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.16.0
@@ -76,6 +102,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
   workflows:
@@ -89,6 +116,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false
       - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
@@ -96,8 +124,8 @@ jobs:
           version: 1.33.1
 
   publish:
-    if: github.event_name == 'push'
-    needs: [test, integration, lint, govulncheck, workflows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, integration, chart, lint, govulncheck, workflows]
     runs-on: ubuntu-latest
     concurrency:
       group: publish
@@ -118,3 +146,117 @@ jobs:
           VERSION="sha-${GITHUB_SHA::7}"
           export VERSION
           ko build --bare --platform=linux/amd64,linux/arm64 --tags="main,$VERSION" ./cmd/mealie-mcp
+
+  release-please:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, integration, chart, lint, govulncheck, workflows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+
+  release:
+    if: needs.release-please.outputs.created == 'true'
+    needs: [release-please]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      CHART_REPO: ghcr.io/${{ github.repository_owner }}/charts
+      TAG: ${{ needs.release-please.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: ko-build/setup-ko@61b4d1d396f5b2e7d6bb6fefdce3dc38d1a13445 # v0.10
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+
+      - name: Check version
+        run: |
+          VERSION="${TAG#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::$TAG is not a semantic version"
+            exit 1
+          fi
+          git fetch --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
+          if [ "$(git rev-parse "$TAG^{commit}")" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG does not point to $GITHUB_SHA"
+            exit 1
+          fi
+          # Registries let tags be overwritten; a published version must never change.
+          if docker buildx imagetools inspect "$KO_DOCKER_REPO:$VERSION" >/dev/null 2>&1; then
+            echo "::error::image $VERSION exists already"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Build and sign image
+        run: |
+          IMAGE="$(ko build --bare --platform=linux/amd64,linux/arm64 --tags="$VERSION" --sbom=none ./cmd/mealie-mcp)"
+          cosign sign --yes "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          echo "IMAGE_DIGEST=${IMAGE#*@}" >> "$GITHUB_ENV"
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ env.IMAGE }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.KO_DOCKER_REPO }}
+          subject-digest: ${{ env.IMAGE_DIGEST }}
+          push-to-registry: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.KO_DOCKER_REPO }}
+          subject-digest: ${{ env.IMAGE_DIGEST }}
+          sbom-path: sbom.spdx.json
+          push-to-registry: true
+
+      - name: Package, push and sign chart
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sed -i "s|^  digest: \"\"|  digest: $IMAGE_DIGEST|" charts/mealie-mcp/values.yaml
+          grep -q "digest: $IMAGE_DIGEST" charts/mealie-mcp/values.yaml
+          helm package charts/mealie-mcp --version "$VERSION" --app-version "$VERSION"
+          echo "$GH_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          helm push "mealie-mcp-$VERSION.tgz" "oci://$CHART_REPO" 2>&1 | tee push.log
+          CHART_DIGEST="$(sed -n 's/^Digest: //p' push.log)"
+          cosign sign --yes "$CHART_REPO/mealie-mcp@$CHART_DIGEST"
+          echo "CHART_DIGEST=$CHART_DIGEST" >> "$GITHUB_ENV"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.CHART_REPO }}/mealie-mcp
+          subject-digest: ${{ env.CHART_DIGEST }}
+          push-to-registry: true
+
+      - name: Add artifacts to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$TAG" sbom.spdx.json "mealie-mcp-$VERSION.tgz"
+          {
+            gh release view "$TAG" --json body --jq .body
+            printf '\n### Artifacts\n\n- Image: `%s`\n- Chart: `oci://%s/mealie-mcp:%s@%s`\n' "$IMAGE" "$CHART_REPO" "$VERSION" "$CHART_DIGEST"
+          } > notes.md
+          gh release edit "$TAG" --notes-file notes.md
