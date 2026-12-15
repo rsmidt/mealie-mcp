@@ -47,6 +47,30 @@ func addWrite[In, Out any](s *mcp.Server, t *mcp.Tool, e effect, openWorld bool,
 	mcp.AddTool(s, t, h)
 }
 
+// confirm asks the user to confirm through the client, if the client can ask: it returns an
+// input-required result for the first call and an error if the retried call was not accepted.
+// Before protocol 2026-07-28 asking needs a server-to-client request, which a stateless server
+// cannot receive an answer to; those clients only have the destructive hint to go by.
+func confirm(req *mcp.CallToolRequest, question string) (*mcp.CallToolResult, error) {
+	if req.ProtocolVersion() < "2026-07-28" {
+		return nil, nil
+	}
+	if caps := req.ClientCapabilities(); caps == nil || caps.Elicitation == nil {
+		return nil, nil
+	}
+	answer, asked := req.Params.InputResponses["confirm"]
+	if !asked {
+		return &mcp.CallToolResult{InputRequests: mcp.InputRequestMap{"confirm": &mcp.ElicitParams{
+			Message:         question,
+			RequestedSchema: map[string]any{"type": "object", "properties": map[string]any{}},
+		}}}, nil
+	}
+	if r, ok := answer.(*mcp.ElicitResult); ok && r.Action == "accept" {
+		return nil, nil
+	}
+	return nil, errors.New("not deleted: the user did not confirm")
+}
+
 func title(s string) *mcp.ToolAnnotations { return &mcp.ToolAnnotations{Title: s} }
 
 type RecipeRef struct {
@@ -140,10 +164,13 @@ func registerRecipeWrites(s *mcp.Server, c *mealie.Client) {
 		Name:        "delete_recipe",
 		Description: "Deletes a recipe permanently. Recent Mealie versions only allow deleting recipes created by the Mealie user of this server.",
 		Annotations: title("Delete recipe"),
-	}, destructive, false, func(ctx context.Context, _ *mcp.CallToolRequest, in RecipeRef) (*mcp.CallToolResult, DeletedOutput, error) {
+	}, destructive, false, func(ctx context.Context, req *mcp.CallToolRequest, in RecipeRef) (*mcp.CallToolResult, DeletedOutput, error) {
 		r, err := c.Recipe(ctx, in.Recipe)
 		if err != nil {
 			return nil, DeletedOutput{}, notFound(err, "recipe")
+		}
+		if ask, err := confirm(req, fmt.Sprintf("Delete the recipe %q permanently?", r.Name)); ask != nil || err != nil {
+			return ask, DeletedOutput{}, err
 		}
 		if err := c.DeleteRecipe(ctx, r.ID); err != nil {
 			return nil, DeletedOutput{}, err

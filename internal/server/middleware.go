@@ -26,7 +26,7 @@ const (
 var (
 	toolCalls = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "mealie_mcp_tool_calls_total",
-		Help: "Tool calls, by tool and outcome (ok, error, forbidden, rate_limited).",
+		Help: "Tool calls, by tool and outcome (ok, error, input_required, forbidden, rate_limited).",
 	}, []string{"tool", "outcome"})
 	toolDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    "mealie_mcp_tool_call_duration_seconds",
@@ -80,6 +80,8 @@ func observe(log *slog.Logger, lim *limiter) mcp.Middleware {
 			if r, ok := res.(*mcp.CallToolResult); ok && r.IsError {
 				outcome = "error"
 				attrs = append(attrs, "err", errorText(r))
+			} else if ok && len(r.InputRequests) > 0 {
+				outcome = "input_required"
 			}
 			toolCalls.WithLabelValues(call.Params.Name, outcome).Inc()
 			toolDuration.WithLabelValues(call.Params.Name).Observe(elapsed.Seconds())

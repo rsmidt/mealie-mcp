@@ -1,6 +1,7 @@
 package tools_test
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -102,6 +103,52 @@ func TestDeleteRecipe(t *testing.T) {
 	mustSucceed(t, res)
 	if _, ok := m.Find("DELETE", "/api/recipes/"+mealietest.RecipeID); !ok || !strings.Contains(out, "Creamy spinach gnocchi") {
 		t.Fatalf("recipe not deleted by ID: %s", out)
+	}
+}
+
+func TestDeleteRecipeAsksForConfirmation(t *testing.T) {
+	for _, action := range []string{"accept", "decline", "cancel"} {
+		t.Run(action, func(t *testing.T) {
+			var asked string
+			cs, m := connectWith(t, &mcp.ClientOptions{
+				ElicitationHandler: func(_ context.Context, req *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+					asked = req.Params.Message
+					return &mcp.ElicitResult{Action: action}, nil
+				},
+			}, nil)
+			res, _ := call(t, cs, "delete_recipe", map[string]any{"recipe": "creamy-spinach-gnocchi"})
+			if !strings.Contains(asked, "Creamy spinach gnocchi") {
+				t.Fatalf("asked %q", asked)
+			}
+			_, deleted := m.Find("DELETE", "/api/recipes/"+mealietest.RecipeID)
+			if action == "accept" {
+				mustSucceed(t, res)
+				if !deleted {
+					t.Fatal("recipe not deleted")
+				}
+				return
+			}
+			mustFail(t, res, "not deleted")
+			if deleted {
+				t.Fatal("recipe deleted without confirmation")
+			}
+		})
+	}
+}
+
+// Before 2026-07-28 the server could only ask with a request of its own, which a stateless
+// server cannot receive an answer to.
+func TestDeleteRecipeDoesNotAskOlderClients(t *testing.T) {
+	cs, m := connectWith(t, &mcp.ClientOptions{
+		ElicitationHandler: func(context.Context, *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+			t.Error("asked for confirmation")
+			return &mcp.ElicitResult{Action: "decline"}, nil
+		},
+	}, &mcp.ClientSessionOptions{ProtocolVersion: "2025-11-25"})
+	res, _ := call(t, cs, "delete_recipe", map[string]any{"recipe": "creamy-spinach-gnocchi"})
+	mustSucceed(t, res)
+	if _, ok := m.Find("DELETE", "/api/recipes/"+mealietest.RecipeID); !ok {
+		t.Fatal("recipe not deleted")
 	}
 }
 

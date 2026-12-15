@@ -25,7 +25,7 @@ Changing data, with the `mealie:write` scope, which implies `mealie:read`:
 | Tool | Description |
 | --- | --- |
 | `create_recipe`, `update_recipe` | Recipes with ingredients linked to existing foods and units, instructions, notes, nutrition, categories, tags and tools |
-| `delete_recipe` | Delete a recipe |
+| `delete_recipe` | Delete a recipe, after the user confirms it in clients that support elicitation (protocol 2026-07-28) |
 | `import_recipe_from_url`, `set_recipe_image_from_url` | Let Mealie fetch a recipe or an image from the web |
 | `create_food`, `create_unit` | Add foods and units, refusing duplicates of existing names and aliases |
 | `add_mealplan_entry`, `remove_mealplan_entry` | Plan recipes or free-text meals |

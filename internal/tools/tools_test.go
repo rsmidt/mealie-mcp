@@ -15,6 +15,11 @@ import (
 
 func connect(t *testing.T) (*mcp.ClientSession, *mealietest.Server) {
 	t.Helper()
+	return connectWith(t, nil, nil)
+}
+
+func connectWith(t *testing.T, opts *mcp.ClientOptions, sessionOpts *mcp.ClientSessionOptions) (*mcp.ClientSession, *mealietest.Server) {
+	t.Helper()
 	ctx := context.Background()
 	m := mealietest.New(t)
 	s := mcp.NewServer(&mcp.Implementation{Name: "test"}, nil)
@@ -24,7 +29,7 @@ func connect(t *testing.T) (*mcp.ClientSession, *mealietest.Server) {
 	if _, err := s.Connect(ctx, st, nil); err != nil {
 		t.Fatal(err)
 	}
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "client"}, nil).Connect(ctx, ct, nil)
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "client"}, opts).Connect(ctx, ct, sessionOpts)
 	if err != nil {
 		t.Fatal(err)
 	}

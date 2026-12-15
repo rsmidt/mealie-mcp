@@ -178,6 +178,34 @@ func TestCurrentProtocolClient(t *testing.T) {
 	}
 }
 
+// The confirmation round trip spans two independent HTTP requests.
+func TestDeleteConfirmationOverHTTP(t *testing.T) {
+	f := setup(t)
+	transport := &mcp.StreamableClientTransport{
+		Endpoint:   f.url + "/mcp",
+		HTTPClient: &http.Client{Transport: bearer(f.token(t, "mealie:read mealie:write"))},
+	}
+	asked := false
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, &mcp.ClientOptions{
+		ElicitationHandler: func(context.Context, *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+			asked = true
+			return &mcp.ElicitResult{Action: "accept"}, nil
+		},
+	}).Connect(context.Background(), transport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cs.Close() }()
+
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "delete_recipe", Arguments: map[string]any{"recipe": "creamy-spinach-gnocchi"}})
+	if err != nil || res.IsError || !asked {
+		t.Fatalf("asked=%v err=%v result=%v", asked, err, res)
+	}
+	if !strings.Contains(f.logs.String(), `"outcome":"input_required"`) {
+		t.Fatalf("confirmation round not logged as such: %s", f.logs)
+	}
+}
+
 // Clients that predate the 2026-07-28 revision still initialize and send their version header.
 func TestLegacyProtocolClient(t *testing.T) {
 	f := setup(t)
