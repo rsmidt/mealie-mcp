@@ -22,9 +22,10 @@ import (
 )
 
 type fixture struct {
-	url    string
-	issuer *authtest.Issuer
-	logs   *syncBuffer
+	url     string
+	issuer  *authtest.Issuer
+	logs    *syncBuffer
+	handler http.Handler
 }
 
 type syncBuffer struct {
@@ -69,7 +70,7 @@ func setup(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &fixture{url: srv.URL, issuer: iss, logs: logs}
+	return &fixture{url: srv.URL, issuer: iss, logs: logs, handler: handler}
 }
 
 func (f *fixture) token(t *testing.T, scope string) string {

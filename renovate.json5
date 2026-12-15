@@ -30,6 +30,11 @@
     },
     {
       customType: "regex",
+      managerFilePatterns: ["/_test\\.go$/"],
+      matchStrings: ["\"(?<currentValue>[\\d.]+)\" // renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)"],
+    },
+    {
+      customType: "regex",
       managerFilePatterns: ["/^\\.ko\\.yaml$/"],
       matchStrings: ["defaultBaseImage: (?<depName>[^:@\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"],
       datasourceTemplate: "docker",
