@@ -58,7 +58,7 @@ Prompts, which clients such as Claude offer as commands:
 The Helm chart is published as an OCI artifact. Create a secret with the Mealie API token, then:
 
 ```sh
-VERSION=0.1.1 # x-release-please-version
+VERSION=0.2.0 # x-release-please-version
 kubectl create secret generic mealie-mcp --from-literal=MEALIE_TOKEN=...
 helm install mealie-mcp oci://ghcr.io/rsmidt/charts/mealie-mcp --version "$VERSION" \
   --set resourceURL=https://mealie-mcp.example.com/mcp \

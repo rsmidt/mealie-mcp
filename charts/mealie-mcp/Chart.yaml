@@ -2,8 +2,8 @@ apiVersion: v2
 name: mealie-mcp
 description: MCP server for Mealie, protected by OAuth
 type: application
-version: 0.1.1
-appVersion: 0.1.1
+version: 0.2.0
+appVersion: 0.2.0
 home: https://github.com/rsmidt/mealie-mcp
 sources:
   - https://github.com/rsmidt/mealie-mcp

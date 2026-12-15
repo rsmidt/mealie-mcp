@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0](https://github.com/rsmidt/mealie-mcp/compare/v0.1.1...v0.2.0) (2026-12-15)
+
+
+### Features
+
+* add prompts for adding a recipe and planning a week ([099608f](https://github.com/rsmidt/mealie-mcp/commit/099608f986d58a6ae02949633553ce38fe9e8d2e))
+* ask the user to confirm deleting a recipe ([cdc240d](https://github.com/rsmidt/mealie-mcp/commit/cdc240d02ee7e7b27441a29e1406b0307bde5067))
+
 ## [0.1.1](https://github.com/rsmidt/mealie-mcp/compare/v0.1.0...v0.1.1) (2026-12-14)
 
 
