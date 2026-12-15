@@ -1,4 +1,4 @@
-// Package tools defines the MCP tools exposed by the server.
+// Package tools defines the MCP tools and prompts exposed by the server.
 package tools
 
 import (
@@ -17,13 +17,14 @@ func readOnly(title string) *mcp.ToolAnnotations {
 	return &mcp.ToolAnnotations{Title: title, ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: notOpenWorld}
 }
 
-// Register adds all tools to s.
+// Register adds all tools and prompts to s.
 func Register(s *mcp.Server, c *mealie.Client) {
 	registerRead(s, c)
 	registerRecipeWrites(s, c)
 	registerVocabularyWrites(s, c)
 	registerPlanWrites(s, c)
 	registerShoppingWrites(s, c)
+	registerPrompts(s)
 }
 
 func clamp(v, def, maxV int) int {

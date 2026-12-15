@@ -36,6 +36,13 @@ on the fly, so the food and unit lists do not fill up with near-duplicates. Clie
 `mealie:read` receive `403 insufficient_scope` when calling a changing tool, which prompts MCP
 clients such as Claude to ask the user for the additional permission.
 
+Prompts, which clients such as Claude offer as commands:
+
+| Prompt | Description |
+| --- | --- |
+| `add_recipe` | Add a recipe from a web page or text in the style of the existing recipes, with ingredients linked to existing foods and units |
+| `plan_week` | Propose a week of meals, and add them to the meal plan once approved |
+
 ## Requirements
 
 - Mealie 2.8 or later; every release is tested against 2.8, 3.0 and the latest 3.x. 3.31 or later
