@@ -12,7 +12,7 @@ import (
 	"github.com/rsmidt/mealie-mcp/internal/auth"
 )
 
-const conformanceVersion = "0.1.16" // renovate: datasource=npm depName=@modelcontextprotocol/conformance
+const conformanceVersion = "0.2.0" // renovate: datasource=npm depName=@modelcontextprotocol/conformance
 
 // The suite's other server scenarios call its own demo tools, or features this server does
 // not offer (logging, completions, resources, server-sent event streams).
