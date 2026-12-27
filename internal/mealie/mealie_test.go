@@ -1,8 +1,13 @@
 package mealie_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
+	"mime"
+	"mime/multipart"
+	"strings"
 	"testing"
 
 	"github.com/rsmidt/mealie-mcp/internal/mealie"
@@ -88,5 +93,40 @@ func TestSearchRecipesQuery(t *testing.T) {
 	q := srv.LastRequest().URL.Query()
 	if q.Get("search") != "gnocchi" || q.Get("categories") != "main-course" || q.Get("perPage") != "20" {
 		t.Fatalf("unexpected query %v", q)
+	}
+}
+
+func TestUploadRecipeImage(t *testing.T) {
+	srv := mealietest.New(t)
+	c := mealie.NewClient(srv.URL, mealietest.Token)
+	img := []byte("\x89PNG\r\n\x1a\nfake")
+	if err := c.UploadRecipeImage(context.Background(), "creamy-spinach-gnocchi", "png", img); err != nil {
+		t.Fatal(err)
+	}
+	r, ok := srv.Find("PUT", "/api/recipes/creamy-spinach-gnocchi/image")
+	if !ok {
+		t.Fatal("no upload request")
+	}
+	_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	form, err := multipart.NewReader(strings.NewReader(r.Body), params["boundary"]).ReadForm(1 << 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := form.Value["extension"]; len(got) != 1 || got[0] != "png" {
+		t.Fatalf("extension: %v", got)
+	}
+	f, err := form.File["image"][0].Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := io.ReadAll(f); !bytes.Equal(b, img) {
+		t.Fatalf("image bytes: %q", b)
+	}
+
+	if err := c.UploadRecipeImage(context.Background(), "../users/self", "png", img); err == nil {
+		t.Fatal("unsafe slug: want error")
 	}
 }

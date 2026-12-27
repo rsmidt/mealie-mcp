@@ -19,6 +19,7 @@ import (
 	"github.com/rsmidt/mealie-mcp/internal/mealie"
 	"github.com/rsmidt/mealie-mcp/internal/mealie/mealietest"
 	"github.com/rsmidt/mealie-mcp/internal/tools"
+	"github.com/rsmidt/mealie-mcp/internal/upload"
 )
 
 type fixture struct {
@@ -266,7 +267,11 @@ func TestWriteToolNeedsWriteScope(t *testing.T) {
 // The tool middleware enforces the scope even when a request slips past the HTTP check.
 func TestToolMiddlewareEnforcesWriteScope(t *testing.T) {
 	s := mcp.NewServer(&mcp.Implementation{Name: "test"}, nil)
-	tools.Register(s, mealie.NewClient(mealietest.New(t).URL, mealietest.Token))
+	links, err := upload.NewSigner("https://mcp.example.test/mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools.Register(s, mealie.NewClient(mealietest.New(t).URL, mealietest.Token), links)
 	s.AddReceivingMiddleware(observe(slog.New(slog.NewTextHandler(io.Discard, nil)), newLimiter()))
 	st, ct := mcp.NewInMemoryTransports()
 	if _, err := s.Connect(t.Context(), st, nil); err != nil {
@@ -281,5 +286,39 @@ func TestToolMiddlewareEnforcesWriteScope(t *testing.T) {
 	res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: "create_food", Arguments: map[string]any{"name": "Leek"}})
 	if err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "mealie:write") {
 		t.Fatalf("want scope error, got %v %v", err, res)
+	}
+}
+
+// The link from get_recipe_image_upload_link opens without a bearer token.
+func TestUploadLinkOverHTTP(t *testing.T) {
+	f := setup(t)
+	getLink := `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_recipe_image_upload_link","arguments":{"recipe":"` + mealietest.RecipeID + `"}}}`
+	resp := post(t, f.url+"/mcp", map[string]string{"Authorization": "Bearer " + f.token(t, "mealie:read")}, getLink)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("read scope: status %d, want 403", resp.StatusCode)
+	}
+
+	resp = post(t, f.url+"/mcp", map[string]string{"Authorization": "Bearer " + f.token(t, "mealie:write")}, getLink)
+	var rpc struct {
+		Result struct {
+			StructuredContent struct {
+				URL string `json:"url"`
+			} `json:"structuredContent"`
+		} `json:"result"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&rpc); err != nil {
+		t.Fatal(err)
+	}
+	link := rpc.Result.StructuredContent.URL
+	if !strings.HasPrefix(link, f.url+"/recipe-image/") {
+		t.Fatalf("link %q", link)
+	}
+	page, err := http.Get(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = page.Body.Close()
+	if page.StatusCode != http.StatusOK {
+		t.Fatalf("upload page: %d", page.StatusCode)
 	}
 }

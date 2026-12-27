@@ -27,6 +27,7 @@ Changing data, with the `mealie:write` scope, which implies `mealie:read`:
 | `create_recipe`, `update_recipe` | Recipes with ingredients linked to existing foods and units, instructions, notes, nutrition, categories, tags and tools |
 | `delete_recipe` | Delete a recipe, after the user confirms it in clients that support elicitation (protocol 2026-07-28) |
 | `import_recipe_from_url`, `set_recipe_image_from_url` | Let Mealie fetch a recipe or an image from the web |
+| `get_recipe_image_upload_link` | A link, valid for 15 minutes and usable once, where the user uploads a photo as the recipe's image |
 | `create_food`, `create_unit` | Add foods and units, refusing duplicates of existing names and aliases |
 | `add_mealplan_entry`, `remove_mealplan_entry` | Plan recipes or free-text meals |
 | `add_shopping_items`, `add_recipe_to_shopping_list`, `check_shopping_items`, `remove_shopping_items` | Manage shopping lists |
@@ -69,6 +70,8 @@ helm install mealie-mcp oci://ghcr.io/rsmidt/charts/mealie-mcp --version "$VERSI
 ```
 
 See [values.yaml](charts/mealie-mcp/values.yaml) for the HTTPRoute, ServiceMonitor and other options.
+Besides the MCP endpoint, the server answers on `/recipe-image/` (the image upload page) and on
+`/.well-known/oauth-protected-resource`; a reverse proxy in front of it must forward all three.
 The image is `ghcr.io/rsmidt/mealie-mcp`, for linux/amd64 and linux/arm64.
 
 Images and charts of releases are signed with Sigstore and come with build provenance and an SPDX
@@ -106,6 +109,11 @@ The same works for `ghcr.io/rsmidt/charts/mealie-mcp:$VERSION`.
   later refuse private addresses; on older versions, keep Mealie's outbound network restricted.
 - Tools never read local files or forward arbitrary requests to Mealie; identifiers are validated
   before they are put into Mealie URLs.
+- The image upload page at `/recipe-image/` needs no access token: its link, which only
+  `get_recipe_image_upload_link` with the `mealie:write` scope hands out, is signed, names one
+  recipe, expires after 15 minutes and works for one successful upload. Uploads are limited to
+  10 MB and must be JPEG, PNG or WebP by their content. The signing key is created at startup, so
+  restarting the server invalidates open links.
 
 See [SECURITY.md](SECURITY.md) to report a vulnerability.
 

@@ -27,6 +27,7 @@ func Fixtures() map[string]string {
 		"DELETE /api/recipes/" + RecipeID:                 recipe,
 		"POST /api/recipes/create/url":                    `"creamy-spinach-gnocchi"`,
 		"POST /api/recipes/creamy-spinach-gnocchi/image":  `{"image":"abcd"}`,
+		"PUT /api/recipes/creamy-spinach-gnocchi/image":   `{"image":"abce"}`,
 		"POST /api/organizers/tags":                       `{"id":"tag1","groupId":"g","name":"Quick","slug":"quick"}`,
 		"POST /api/foods":                                 `{"id":"f9","name":"Cherry tomato","pluralName":"Cherry tomatoes","aliases":[]}`,
 		"POST /api/units":                                 `{"id":"u9","name":"pinch","abbreviation":"","aliases":[]}`,

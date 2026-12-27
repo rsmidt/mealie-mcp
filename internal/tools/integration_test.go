@@ -7,7 +7,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
+	"io"
+	"log/slog"
+	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
@@ -18,6 +26,7 @@ import (
 
 	"github.com/rsmidt/mealie-mcp/internal/mealie"
 	"github.com/rsmidt/mealie-mcp/internal/tools"
+	"github.com/rsmidt/mealie-mcp/internal/upload"
 )
 
 // TestAgainstMealie runs every tool against a fresh Mealie instance at MEALIE_URL that still has
@@ -30,7 +39,7 @@ func TestAgainstMealie(t *testing.T) {
 	token, listID := provision(t, base)
 
 	s := mcp.NewServer(&mcp.Implementation{Name: "integration"}, nil)
-	tools.Register(s, mealie.NewClient(base, token))
+	tools.Register(s, mealie.NewClient(base, token), testLinker{})
 	st, ct := mcp.NewInMemoryTransports()
 	if _, err := s.Connect(t.Context(), st, nil); err != nil {
 		t.Fatal(err)
@@ -102,6 +111,11 @@ func TestAgainstMealie(t *testing.T) {
 		t.Fatalf("search: %v", found)
 	}
 	run("get_recipe", map[string]any{"recipe": renamed["slug"]})
+	link := run("get_recipe_image_upload_link", map[string]any{"recipe": id})
+	if !strings.Contains(link["url"].(string), "/recipe-image/"+renamed["slug"].(string)+"?") {
+		t.Fatalf("upload link not for the current slug: %v", link)
+	}
+	uploadImage(t, base, token, id, renamed["slug"].(string))
 	run("list_tags", nil)
 	run("list_categories", nil)
 	run("list_tools", nil)
@@ -141,6 +155,49 @@ func TestAgainstMealie(t *testing.T) {
 	res, _ := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: "get_recipe", Arguments: map[string]any{"recipe": id}})
 	if !res.IsError {
 		t.Fatal("recipe still exists after delete_recipe")
+	}
+}
+
+// uploadImage sends a PNG through an upload link and checks that Mealie serves it.
+func uploadImage(t *testing.T, base, token, id, slug string) {
+	t.Helper()
+	signer, err := upload.NewSigner("https://mcp.example.test/mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle(upload.Pattern, upload.NewHandler(signer, mealie.NewClient(base, token), slog.New(slog.NewTextHandler(io.Discard, nil))))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
+	draw.Draw(img, img.Bounds(), &image.Uniform{color.RGBA{R: 200, G: 120, B: 40, A: 255}}, image.Point{}, draw.Src)
+	var form bytes.Buffer
+	w := multipart.NewWriter(&form)
+	part, _ := w.CreateFormFile("image", "soup.png")
+	if err := png.Encode(part, img); err != nil {
+		t.Fatal(err)
+	}
+	_ = w.Close()
+
+	link, _ := signer.Link(slug, "Creamy leek soup", "")
+	resp, err := http.Post(srv.URL+strings.TrimPrefix(link, "https://mcp.example.test"), w.FormDataContentType(), &form)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("upload: HTTP %d %s", resp.StatusCode, body)
+	}
+
+	resp, err = http.Get(base + "/api/media/recipes/" + id + "/images/original.webp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("uploaded image not served: HTTP %d", resp.StatusCode)
 	}
 }
 

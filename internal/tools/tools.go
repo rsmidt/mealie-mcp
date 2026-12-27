@@ -17,10 +17,15 @@ func readOnly(title string) *mcp.ToolAnnotations {
 	return &mcp.ToolAnnotations{Title: title, ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: notOpenWorld}
 }
 
+// Linker creates image upload links; *upload.Signer implements it.
+type Linker interface {
+	Link(slug, name, sub string) (url string, expires time.Time)
+}
+
 // Register adds all tools and prompts to s.
-func Register(s *mcp.Server, c *mealie.Client) {
+func Register(s *mcp.Server, c *mealie.Client, links Linker) {
 	registerRead(s, c)
-	registerRecipeWrites(s, c)
+	registerRecipeWrites(s, c, links)
 	registerVocabularyWrites(s, c)
 	registerPlanWrites(s, c)
 	registerShoppingWrites(s, c)

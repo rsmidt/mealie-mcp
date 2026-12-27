@@ -1,7 +1,9 @@
 package mealie
 
 import (
+	"bytes"
 	"context"
+	"mime/multipart"
 	"net/url"
 	"strconv"
 )
@@ -53,6 +55,30 @@ func (c *Client) SetRecipeImageFromURL(ctx context.Context, idOrSlug, imageURL s
 		return err
 	}
 	return c.do(ctx, "POST", "/api/recipes/"+idOrSlug+"/image", nil, map[string]any{"url": imageURL, "includeTags": false}, nil)
+}
+
+// UploadRecipeImage replaces a recipe's image with img, whose file extension (jpg, png, webp) is ext.
+// Mealie only accepts slugs here.
+func (c *Client) UploadRecipeImage(ctx context.Context, slug, ext string, img []byte) error {
+	if err := validID("recipe slug", slug); err != nil {
+		return err
+	}
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	f, err := w.CreateFormFile("image", "image."+ext)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(img); err != nil {
+		return err
+	}
+	if err := w.WriteField("extension", ext); err != nil {
+		return err
+	}
+	if err := w.Close(); err != nil {
+		return err
+	}
+	return c.send(ctx, "PUT", "/api/recipes/"+slug+"/image", nil, w.FormDataContentType(), &buf, nil)
 }
 
 // AllFoods and AllUnits return raw objects, which is what recipe ingredients embed.

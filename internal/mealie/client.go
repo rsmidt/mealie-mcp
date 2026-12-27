@@ -74,26 +74,30 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 
 // do sends body as JSON and decodes the response into out, if out is not nil.
 func (c *Client) do(ctx context.Context, method, path string, q url.Values, body, out any) error {
+	if body == nil {
+		return c.send(ctx, method, path, q, "", nil, out)
+	}
+	b, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	return c.send(ctx, method, path, q, "application/json", bytes.NewReader(b), out)
+}
+
+// send sends body with the given content type and decodes the JSON response into out, if out is not nil.
+func (c *Client) send(ctx context.Context, method, path string, q url.Values, contentType string, body io.Reader, out any) error {
 	u := c.baseURL + path
 	if len(q) > 0 {
 		u += "?" + q.Encode()
 	}
-	var reqBody io.Reader
-	if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
-			return err
-		}
-		reqBody = bytes.NewReader(b)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, u, reqBody)
+	req, err := http.NewRequestWithContext(ctx, method, u, body)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Accept", "application/json")
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 
 	resp, err := c.http.Do(req)

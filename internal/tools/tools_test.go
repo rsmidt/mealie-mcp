@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -12,6 +13,13 @@ import (
 	"github.com/rsmidt/mealie-mcp/internal/mealie/mealietest"
 	"github.com/rsmidt/mealie-mcp/internal/tools"
 )
+
+// testLinker returns links that show what they were made for.
+type testLinker struct{}
+
+func (testLinker) Link(slug, name, sub string) (string, time.Time) {
+	return "https://mcp.example.test/recipe-image/" + slug + "?sub=" + sub, time.Date(2026, 12, 27, 12, 15, 0, 0, time.UTC)
+}
 
 func connect(t *testing.T) (*mcp.ClientSession, *mealietest.Server) {
 	t.Helper()
@@ -23,7 +31,7 @@ func connectWith(t *testing.T, opts *mcp.ClientOptions, sessionOpts *mcp.ClientS
 	ctx := context.Background()
 	m := mealietest.New(t)
 	s := mcp.NewServer(&mcp.Implementation{Name: "test"}, nil)
-	tools.Register(s, mealie.NewClient(m.URL, mealietest.Token))
+	tools.Register(s, mealie.NewClient(m.URL, mealietest.Token), testLinker{})
 
 	st, ct := mcp.NewInMemoryTransports()
 	if _, err := s.Connect(ctx, st, nil); err != nil {

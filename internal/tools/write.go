@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -101,11 +102,17 @@ type ImageInput struct {
 	URL    string `json:"url" jsonschema:"URL of the image"`
 }
 
+type UploadLinkOutput struct {
+	URL       string    `json:"url" jsonschema:"link for the user to open"`
+	ExpiresAt time.Time `json:"expires_at"`
+	Recipe    string    `json:"recipe" jsonschema:"recipe name"`
+}
+
 type OKOutput struct {
 	OK bool `json:"ok"`
 }
 
-func registerRecipeWrites(s *mcp.Server, c *mealie.Client) {
+func registerRecipeWrites(s *mcp.Server, c *mealie.Client, links Linker) {
 	addWrite(s, &mcp.Tool{
 		Name: "create_recipe",
 		Description: "Creates a recipe. Ingredients must reference existing foods and units: look them up with " +
@@ -198,8 +205,9 @@ func registerRecipeWrites(s *mcp.Server, c *mealie.Client) {
 	})
 
 	addWrite(s, &mcp.Tool{
-		Name:        "set_recipe_image_from_url",
-		Description: "Lets Mealie download an image from the web and use it as the recipe's image.",
+		Name: "set_recipe_image_from_url",
+		Description: "Lets Mealie download an image from the web and use it as the recipe's image. " +
+			"For a photo the user has, use get_recipe_image_upload_link instead.",
 		Annotations: title("Set recipe image"),
 	}, overwrite, true, func(ctx context.Context, _ *mcp.CallToolRequest, in ImageInput) (*mcp.CallToolResult, OKOutput, error) {
 		if err := webURL(in.URL); err != nil {
@@ -212,6 +220,27 @@ func registerRecipeWrites(s *mcp.Server, c *mealie.Client) {
 		}
 		err = c.SetRecipeImageFromURL(ctx, r.Slug, in.URL)
 		return nil, OKOutput{OK: err == nil}, err
+	})
+
+	// A write tool: the link lets its holder replace the image, so it needs the write scope.
+	addWrite(s, &mcp.Tool{
+		Name: "get_recipe_image_upload_link",
+		Description: "Returns a link where the user can upload a photo (JPEG, PNG or WebP, up to 10 MB) as the " +
+			"recipe's image. The link is valid for 15 minutes and works once. Give it to the user; the image " +
+			"changes once they upload. For an image already on the web, use set_recipe_image_from_url.",
+		Annotations: title("Get recipe image upload link"),
+	}, additive, false, func(ctx context.Context, req *mcp.CallToolRequest, in RecipeRef) (*mcp.CallToolResult, UploadLinkOutput, error) {
+		// The upload endpoint only accepts slugs.
+		r, err := c.Recipe(ctx, in.Recipe)
+		if err != nil {
+			return nil, UploadLinkOutput{}, notFound(err, "recipe")
+		}
+		var sub string
+		if extra := req.GetExtra(); extra != nil && extra.TokenInfo != nil {
+			sub = extra.TokenInfo.UserID
+		}
+		u, exp := links.Link(r.Slug, r.Name, sub)
+		return nil, UploadLinkOutput{URL: u, ExpiresAt: exp, Recipe: r.Name}, nil
 	})
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/rsmidt/mealie-mcp/internal/auth"
 	"github.com/rsmidt/mealie-mcp/internal/mealie"
 	"github.com/rsmidt/mealie-mcp/internal/tools"
+	"github.com/rsmidt/mealie-mcp/internal/upload"
 )
 
 const maxRequestBytes = 4 << 20
@@ -41,7 +42,11 @@ func New(o Options) (http.Handler, error) {
 		Instructions: "Tools for the recipes, meal plans and shopping lists in a Mealie instance.",
 		Logger:       sdkLog,
 	})
-	tools.Register(s, o.Mealie)
+	links, err := upload.NewSigner(o.ResourceURL)
+	if err != nil {
+		return nil, err
+	}
+	tools.Register(s, o.Mealie, links)
 	s.AddReceivingMiddleware(observe(o.Logger, newLimiter()))
 
 	mcpHandler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{
@@ -67,8 +72,11 @@ func New(o Options) (http.Handler, error) {
 	// Clients probe both the path-suffixed and the root location (RFC 9728 section 3.1).
 	mux.Handle("GET /.well-known/oauth-protected-resource", metadata)
 	mux.Handle("GET /.well-known/oauth-protected-resource"+resource.Path, metadata)
-	mux.Handle(resource.Path, http.NewCrossOriginProtection().Handler(protected(requireWriteScope(o.Logger, metadataURL, mcpHandler))))
-	return http.MaxBytesHandler(mux, maxRequestBytes), nil
+	mux.Handle(resource.Path, http.MaxBytesHandler(
+		http.NewCrossOriginProtection().Handler(protected(requireWriteScope(o.Logger, metadataURL, mcpHandler))), maxRequestBytes))
+	// Opened by the user in a browser: the signed link is the authorization. It limits its own body size.
+	mux.Handle(upload.Pattern, http.NewCrossOriginProtection().Handler(upload.NewHandler(links, o.Mealie, o.Logger)))
+	return mux, nil
 }
 
 type minLevel struct {

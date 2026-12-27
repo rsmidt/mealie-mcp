@@ -305,6 +305,19 @@ func TestSetImageUsesSlug(t *testing.T) {
 	}
 }
 
+func TestUploadLinkUsesSlug(t *testing.T) {
+	cs, _ := connect(t)
+	res, out := call(t, cs, "get_recipe_image_upload_link", map[string]any{"recipe": mealietest.RecipeID})
+	mustSucceed(t, res)
+	if !strings.Contains(out, `"url":"https://mcp.example.test/recipe-image/creamy-spinach-gnocchi?sub="`) ||
+		!strings.Contains(out, `"expires_at":"2026-12-27T12:15:00Z"`) {
+		t.Fatalf("output: %s", out)
+	}
+
+	res, _ = call(t, cs, "get_recipe_image_upload_link", map[string]any{"recipe": "no-such-recipe"})
+	mustFail(t, res, "recipe not found")
+}
+
 func TestURLsMustBePublic(t *testing.T) {
 	cs, _ := connect(t)
 	for _, u := range []string{"http://localhost:9000/api", "http://127.0.0.1/", "http://10.0.0.5/x", "http://[::1]/", "http://169.254.169.254/latest", "http://mealie.local/", "http://[::ffff:192.168.1.1]/"} {
