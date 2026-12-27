@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/rsmidt/mealie-mcp/compare/v0.2.0...v0.3.0) (2026-12-27)
+
+
+### Features
+
+* let users upload a photo as a recipe's image through a one-time link ([27e1f15](https://github.com/rsmidt/mealie-mcp/commit/27e1f154bb9cd212f65eed164f490607554bab2a))
+
 ## [0.2.0](https://github.com/rsmidt/mealie-mcp/compare/v0.1.1...v0.2.0) (2026-12-15)
 
 
