@@ -141,7 +141,7 @@ jobs:
       - uses: zizmorcore/zizmor-action@1e39f8d373aa54ec2f761ee0c382a90848d21b38 # v0.10.0
         with:
           advanced-security: false
-          version: 1.33.1
+          version: 1.34.0
 
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
